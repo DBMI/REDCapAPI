@@ -53,7 +53,11 @@ class REDCapInterface:
     """
 
     def __init__(
-        self, isdev: bool = False, timeout_sec: int = 30, test_mode: bool = False
+        self,
+        isdev: bool = False,
+        timeout_sec: int = 30,
+        chunk_size: int = 10000,
+        test_mode: bool = False,
     ):
         """
         Create instance of `REDCapInterface` class.
@@ -69,6 +73,9 @@ class REDCapInterface:
 
         timeout_sec : int, optional
             How long to wait (in seconds) for reponse (default: 10 sec)
+
+        chunk_size: int, optional
+            How many records to request in each gulp. (default: 10000)
 
         test_mode: bool, optional
             If True, skips reading the config file
@@ -89,6 +96,7 @@ class REDCapInterface:
         self.__log.info("REDCapInterface object instantiated.")
         self.__api_uri: str | None = None
         self.__capmc_token: str | None = None
+        self.__chunk_size: int = chunk_size
         self.__isdev = isdev
         self.__timeout_sec = timeout_sec
 
@@ -686,10 +694,9 @@ class REDCapInterface:
             # Pulling ALL the records will cause an out-of-memory error on the server.
             # So break up the request into chunks.
             all_record_numbers: list[int] = self.pull_all_record_numbers()
-            chunk_size: int = 10000
 
-            for start_index in range(0, len(all_record_numbers), chunk_size):
-                end_index: int = start_index + chunk_size
+            for start_index in range(0, len(all_record_numbers), self.__chunk_size):
+                end_index: int = start_index + self.__chunk_size
                 selected_record_numbers: list[int] = all_record_numbers[
                     start_index:end_index
                 ]
