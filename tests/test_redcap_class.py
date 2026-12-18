@@ -266,6 +266,19 @@ def test_retrieve_all_records(
     # Bulk mode won't work in expanded mode--insufficient memory.
 
 
+def test_retrieve_log(requests_mock, url, known_fake_record, fake_log) -> None:
+    requests_mock.post(url, json=known_fake_record, status_code=200)
+    redcap_interface_object: REDCapInterface = REDCapInterface(
+        isdev=True, test_mode=True
+    )
+    assert isinstance(redcap_interface_object, REDCapInterface)
+
+    requests_mock.post(url, json=fake_log, status_code=200)
+    returned_df = redcap_interface_object.retrieve_log(123456789)
+    assert isinstance(returned_df, pandas.DataFrame)
+    assert len(returned_df) == 2
+
+
 def test_retrieve_multiple_records(
     requests_mock, url, known_fake_record, fake_next_record_pair, fake_records_dataframe
 ):

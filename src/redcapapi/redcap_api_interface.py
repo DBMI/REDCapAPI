@@ -216,6 +216,33 @@ class REDCapInterface:
 
         return pull_dict
 
+    def __build_log_pull(
+        self,
+        record_number: int,
+    ) -> dict:
+        """
+        Assemble dict used when retrieving log record.
+
+        Parameters
+        ----------
+        record_number : int
+
+        Return
+        ------
+        dict
+        """
+        # NOT specifying the "fields" list ==> give me ALL the fields.
+        pull_dict = {
+            "token": self.__capmc_token,
+            "content": "log",
+            "format": "json",
+            "logtype": "record",
+            "record": record_number,
+            "returnFormat": "json",
+        }
+
+        return pull_dict
+
     def create(
         self, data_records: dict | pandas.DataFrame, overwrite: bool = False
     ) -> bool:
@@ -736,6 +763,49 @@ class REDCapInterface:
                         "No response in query for record %d.", record_numbers
                     )
 
+                return df
+        except TypeError as error:  # pragma: no cover
+            self.__log.exception("Unable to parse query response.")
+            raise RuntimeError("Unable to parse query response.") from error
+
+        df = pandas.json_normalize(response.json())
+        self.__log.info("Received %d records.", len(df))
+        return df
+
+    def retrieve_log(self, record_number: int) -> pandas.DataFrame:
+        """
+        Get change log for particular record.
+
+        Parameters
+        ----------
+        record_number : int
+
+        Return
+        ------
+        dataframe
+
+        Examples
+        --------
+        >>> from src.redcapapi import REDCapInterface
+        >>>
+        >>>
+        >>> redcap_interface_object = REDCapInterface()
+        >>> df_all = redcap_interface_object.retrieve_log(1234)
+        """
+        df = pandas.DataFrame()
+        self.__log.info("Requesting REDCap log data.")
+        data_pull: dict = self.__build_log_pull(record_number)
+        response = requests.post(
+            self.__api_uri, data=data_pull, verify=True, timeout=self.__timeout_sec
+        )
+
+        try:
+            if (
+                not response
+                or response.status_code != 200
+                or "timestamp" not in response.text
+            ):
+                self.__log.info(f"No response in log query for record {record_number}.")
                 return df
         except TypeError as error:  # pragma: no cover
             self.__log.exception("Unable to parse query response.")

@@ -13,6 +13,26 @@ def fixture_api_version_string() -> str:
     return "14.5.44"
 
 
+@pytest.fixture(name="fake_log")
+def fixture_fake_log() -> list[dict[str, str]]:
+    return [
+        {
+            "timestamp": "2026-12-08 07:31",
+            "username": "crc",
+            "action": "Update record 123456789",
+            "details": "eyes_on_health_gc = 'by_mail'",
+            "record": "123456789",
+        },
+        {
+            "timestamp": "2026-11-19 20:13",
+            "username": "automatic",
+            "action": "Update record (API) 123456789",
+            "details": "appointment_date = '2026-12-25', appointment_time = '00:00:00'",
+            "record": "123456789",
+        },
+    ]
+
+
 @pytest.fixture(name="fake_missing_record")
 def fixture_fake_missing_record() -> dict:
     return {"study_id": -1}
