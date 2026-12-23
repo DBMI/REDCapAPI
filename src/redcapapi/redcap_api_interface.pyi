@@ -1,7 +1,9 @@
 import logging
+from datetime import datetime
 from enum import Enum
 
 import pandas
+import requests
 
 class DataRequest(Enum):
     Expanded = 1
@@ -15,21 +17,34 @@ class REDCapInterface:
     __chunk_size: int
     __isdev: bool
     __log: logging.Logger
+    __session: requests.Session
     __timeout_sec: int
     __valid: bool
 
     def __init__(
-        self, isdev: bool, timeout_sec: int, chunk_size: int, test_mode: bool
+        self,
+        backoff_factor: float,
+        chunk_size: int,
+        isdev: bool,
+        max_retries: int,
+        test_mode: bool,
+        timeout_sec: int,
     ) -> None: ...
     def __build_data_pull(
         self,
         record_numbers: list | None,
         data_request: DataRequest = DataRequest.Standard,
     ) -> dict: ...
-    def __build_log_pull(self, record_number: int) -> dict: ...
+    def __build_log_pull(
+        self, record_number: int | None = None, begin_time: datetime | None = None
+    ) -> dict: ...
+    def close(self) -> None: ...
     def create(
         self, data_records: dict | pandas.DataFrame, overwrite: bool = False
     ) -> bool: ...
+    def __create_retry_session(
+        self, max_retries: int, backoff_factor: float
+    ) -> requests.Session: ...
     def delete(self, record_number: int) -> bool: ...
     def __discard_empty_fields(self, input_dict: dict) -> dict: ...
     def exists(self, record_number: int) -> bool: ...
@@ -46,7 +61,9 @@ class REDCapInterface:
         record_numbers: int | list | None = ...,
         data_request: DataRequest = ...,
     ) -> pandas.DataFrame: ...
-    def retrieve_log(self, record_number: int) -> pandas.DataFrame: ...
+    def retrieve_log(
+        self, record_number: int | None = None, begin_time: datetime | None = None
+    ) -> pandas.DataFrame: ...
     def update(self, new_data_records: dict | pandas.DataFrame = ...) -> bool: ...
     def version(self) -> str: ...
     def __update_one_record(
