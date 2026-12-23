@@ -264,6 +264,7 @@ def test_retrieve_all_records(
     assert "dob" in retrieved_df.columns
 
 
+@pytest.mark.skip(reason="Not for automated testing.")
 def test_retrieve_all_logs(url) -> None:
     redcap_interface_object: REDCapInterface = REDCapInterface(
         isdev=False, timeout_sec=180
