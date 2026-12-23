@@ -263,7 +263,17 @@ def test_retrieve_all_records(
     assert num_elements_returned > 2
     assert "dob" in retrieved_df.columns
 
-    # Bulk mode won't work in expanded mode--insufficient memory.
+
+def test_retrieve_all_logs(url) -> None:
+    redcap_interface_object: REDCapInterface = REDCapInterface(
+        isdev=False, timeout_sec=180
+    )
+    assert isinstance(redcap_interface_object, REDCapInterface)
+
+    begin_time: datetime = datetime.strptime("2026-11-01 00:00", "%Y-%m-%d %H:%M")
+    returned_df = redcap_interface_object.retrieve_log(begin_time=begin_time)
+    assert isinstance(returned_df, pandas.DataFrame)
+    assert len(returned_df) > 1
 
 
 def test_retrieve_log(requests_mock, url, known_fake_record, fake_log) -> None:
@@ -274,7 +284,7 @@ def test_retrieve_log(requests_mock, url, known_fake_record, fake_log) -> None:
     assert isinstance(redcap_interface_object, REDCapInterface)
 
     requests_mock.post(url, json=fake_log, status_code=200)
-    returned_df = redcap_interface_object.retrieve_log(123456789)
+    returned_df: pandas.DataFrame = redcap_interface_object.retrieve_log(123456789)
     assert isinstance(returned_df, pandas.DataFrame)
     assert len(returned_df) == 2
 

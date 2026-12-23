@@ -6,11 +6,14 @@ import configparser
 import json
 import math
 import os.path
+from datetime import datetime
 from enum import Enum
 
 import pandas
 import requests
 from redcaputilities.my_logging import setup_logging
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 
 
 class DataRequest(Enum):
@@ -54,10 +57,12 @@ class REDCapInterface:
 
     def __init__(
         self,
-        isdev: bool = False,
-        timeout_sec: int = 30,
+        backoff_factor: float = 2.0,
         chunk_size: int = 10000,
+        isdev: bool = False,
+        max_retries: int = 1,
         test_mode: bool = False,
+        timeout_sec: int = 120,
     ):
         """
         Create instance of `REDCapInterface` class.
@@ -68,18 +73,21 @@ class REDCapInterface:
 
         Parameters
         ----------
+        chunk_size: int, optional
+            How many records to request in each gulp. (default: 10000)
+
         isdev : bool, optional
             Set to True when using development database (default is False)
 
-        timeout_sec : int, optional
-            How long to wait (in seconds) for reponse (default: 10 sec)
-
-        chunk_size: int, optional
-            How many records to request in each gulp. (default: 10000)
+        max_retries : int
 
         test_mode: bool, optional
             If True, skips reading the config file
             because REDCap database keys not required in CI/CD tests.
+
+        timeout_sec : int, optional
+            How long to wait (in seconds) for reponse (default: 10 sec)
+
         Return
         -------
         none; Instantiates object
@@ -98,6 +106,9 @@ class REDCapInterface:
         self.__capmc_token: str | None = None
         self.__chunk_size: int = chunk_size
         self.__isdev = isdev
+        self.__session: requests.Session = self.__create_retry_session(
+            max_retries, backoff_factor
+        )
         self.__timeout_sec = timeout_sec
 
         if test_mode:
@@ -218,30 +229,39 @@ class REDCapInterface:
 
     def __build_log_pull(
         self,
-        record_number: int,
+        record_number: int | None = None,
+        begin_time: datetime | None = None,
     ) -> dict:
         """
         Assemble dict used when retrieving log record.
 
         Parameters
         ----------
-        record_number : int
+        record_number: int | None
+        begin_time: datetime | None
 
         Return
         ------
         dict
         """
-        # NOT specifying the "fields" list ==> give me ALL the fields.
         pull_dict = {
             "token": self.__capmc_token,
             "content": "log",
             "format": "json",
             "logtype": "record",
-            "record": record_number,
-            "returnFormat": "json",
         }
 
+        if record_number:
+            pull_dict["record"] = str(record_number)
+
+        if begin_time:
+            pull_dict["beginTime"] = begin_time.strftime("%Y-%m-%d %H:%M")
+
         return pull_dict
+
+    def close(self) -> None:
+        """Cleanly closes the underlying HTTP connection pool."""
+        self.__session.close()
 
     def create(
         self, data_records: dict | pandas.DataFrame, overwrite: bool = False
@@ -323,6 +343,32 @@ class REDCapInterface:
             return False
 
         return True
+
+    def __create_retry_session(
+        self, max_retries: int, backoff_factor: float
+    ) -> requests.Session:
+        """Creates a persistent session configured to retry POST requests on connection
+        /server errors."""
+        session: requests.Session = requests.Session()
+
+        retry_strategy: Retry = Retry(
+            total=max_retries,
+            connect=max_retries,  # Retry on connection failures
+            # (like RemoteDisconnected)
+            read=max_retries,  # Retry if the server drops mid-response
+            status=max_retries,  # Retry on bad HTTP status codes
+            backoff_factor=backoff_factor,  # Waits 2s, 4s, 8s between retries
+            status_forcelist=[429, 500, 502, 503, 504],
+            allowed_methods=[
+                "POST"
+            ],  # Required: urllib3 does not retry POST by default
+            raise_on_status=False,
+        )
+
+        adapter: HTTPAdapter = HTTPAdapter(max_retries=retry_strategy)
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+        return session
 
     def delete(self, record_number: int) -> bool:
         """
@@ -772,13 +818,16 @@ class REDCapInterface:
         self.__log.info("Received %d records.", len(df))
         return df
 
-    def retrieve_log(self, record_number: int) -> pandas.DataFrame:
+    def retrieve_log(
+        self, record_number: int | None = None, begin_time: datetime | None = None
+    ) -> pandas.DataFrame:
         """
         Get change log for particular record.
 
         Parameters
         ----------
-        record_number : int
+        record_number : int | None (if None, requests logs for ALL patients)
+        begin_time : datetime | None
 
         Return
         ------
@@ -794,9 +843,9 @@ class REDCapInterface:
         """
         df = pandas.DataFrame()
         self.__log.info("Requesting REDCap log data.")
-        data_pull: dict = self.__build_log_pull(record_number)
-        response = requests.post(
-            self.__api_uri, data=data_pull, verify=True, timeout=self.__timeout_sec
+        data_pull: dict = self.__build_log_pull(record_number, begin_time)
+        response = self.__session.post(
+            self.__api_uri, data=data_pull, timeout=self.__timeout_sec
         )
 
         try:
